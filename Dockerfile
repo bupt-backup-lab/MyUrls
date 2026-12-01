@@ -1,10 +1,14 @@
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /app
-COPY . .
 
+COPY go.mod go.sum ./
 # RUN go env -w GOPROXY=https://mirrors.cloud.tencent.com/go/,direct
 RUN go mod download
-RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o myurls
+
+COPY . .
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o myurls
 
 FROM alpine:latest
 WORKDIR /app

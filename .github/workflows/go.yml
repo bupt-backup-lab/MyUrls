@@ -6,6 +6,19 @@ on:
       - '**'
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code into the Go module directory
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Run tests
+        run: go test -race ./...
+
   build:
     name: Build ${{ matrix.platform }}
     runs-on: ubuntu-latest

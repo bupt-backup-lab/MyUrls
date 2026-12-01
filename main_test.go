@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -104,4 +106,66 @@ func TestRunRejectsUnsupportedStorageType(t *testing.T) {
 	storageType = "memcached"
 
 	require.ErrorContains(t, run(context.Background()), `unsupported storage type "memcached"`)
+}
+
+func TestCORSMiddleware(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	t.Run("default allows all origins and answers preflight", func(t *testing.T) {
+		router := gin.New()
+		router.Use(corsMiddleware("*"))
+		router.POST("/short", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+		preflight := httptest.NewRequest(http.MethodOptions, "/short", nil)
+		preflight.Header.Set("Access-Control-Request-Headers", "Content-Type, X-Custom")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, preflight)
+
+		require.Equal(t, http.StatusNoContent, rec.Code)
+		require.Equal(t, "*", rec.Header().Get("Access-Control-Allow-Origin"))
+		require.Equal(t, "GET, POST, OPTIONS", rec.Header().Get("Access-Control-Allow-Methods"))
+		require.Equal(t, "Content-Type, X-Custom", rec.Header().Get("Access-Control-Allow-Headers"))
+		require.Empty(t, rec.Header().Get("Vary"))
+
+		req := httptest.NewRequest(http.MethodPost, "/short", nil)
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, "*", rec.Header().Get("Access-Control-Allow-Origin"))
+	})
+
+	t.Run("specific origin sets Vary header", func(t *testing.T) {
+		router := gin.New()
+		router.Use(corsMiddleware("https://sub.example.com"))
+		router.GET("/ok", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ok", nil))
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, "https://sub.example.com", rec.Header().Get("Access-Control-Allow-Origin"))
+		require.Equal(t, "Origin", rec.Header().Get("Vary"))
+	})
+
+	t.Run("none disables CORS headers", func(t *testing.T) {
+		router := gin.New()
+		router.Use(corsMiddleware("none"))
+		router.GET("/ok", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ok", nil))
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Empty(t, rec.Header().Get("Access-Control-Allow-Origin"))
+	})
+}
+
+func TestParseEnvironsReadsCORSOrigin(t *testing.T) {
+	previous := corsAllowOrigin
+	t.Cleanup(func() { corsAllowOrigin = previous })
+
+	t.Setenv("MYURLS_CORS_ALLOW_ORIGIN", "none")
+	require.NoError(t, parseEnvirons())
+	require.Equal(t, "none", corsAllowOrigin)
 }

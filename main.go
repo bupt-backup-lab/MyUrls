@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -15,16 +16,17 @@ import (
 )
 
 var (
-	port          = "8080"
-	domain        = "localhost:8080"
-	proto         = "https"
-	redisAddr     = "localhost:6379"
-	redisPassword = ""
-	storageType   = storageTypeRedis
-	sqliteFile    = "./data/myurls.db"
-	cacheEnabled  = false
-	cacheSize     = 128
-	cacheTTL      = 300 // seconds
+	port            = "8080"
+	domain          = "localhost:8080"
+	proto           = "https"
+	redisAddr       = "localhost:6379"
+	redisPassword   = ""
+	storageType     = storageTypeRedis
+	sqliteFile      = "./data/myurls.db"
+	cacheEnabled    = false
+	cacheSize       = 128
+	cacheTTL        = 300 // seconds
+	corsAllowOrigin = "*"
 )
 
 const (
@@ -43,6 +45,7 @@ func init() {
 	flag.BoolVar(&cacheEnabled, "cache-enabled", cacheEnabled, "cache resolved short URLs in memory")
 	flag.IntVar(&cacheSize, "cache-size", cacheSize, "maximum number of cached short URLs")
 	flag.IntVar(&cacheTTL, "cache-ttl", cacheTTL, "maximum seconds to cache a short URL")
+	flag.StringVar(&corsAllowOrigin, "cors-allow-origin", corsAllowOrigin, "CORS Access-Control-Allow-Origin value (set \"none\" to disable)")
 }
 
 func main() {
@@ -84,6 +87,7 @@ var envFlags = []struct{ env, flag string }{
 	{"MYURLS_STORAGE_CACHE_ENABLED", "cache-enabled"},
 	{"MYURLS_STORAGE_CACHE_SIZE", "cache-size"},
 	{"MYURLS_STORAGE_CACHE_TTL", "cache-ttl"},
+	{"MYURLS_CORS_ALLOW_ORIGIN", "cors-allow-origin"},
 }
 
 func parseEnvirons() error {
@@ -144,8 +148,9 @@ func run(ctx context.Context) error {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.Default()
 
-	// logger
+	// logger & CORS
 	router.Use(initServiceLogger())
+	router.Use(corsMiddleware(corsAllowOrigin))
 
 	registerRoutes(router, mappings, newShortURLCreator(mappings, proto, domain))
 
@@ -176,4 +181,33 @@ func registerRoutes(router *gin.Engine, mappings *shortURLMappings, creator *sho
 
 	router.POST("/short", LongToShortHandler(creator))
 	router.GET("/:shortKey", ShortToLongHandler(mappings))
+}
+
+// corsMiddleware attaches CORS response headers and answers preflight requests.
+func corsMiddleware(allowOrigin string) gin.HandlerFunc {
+	origin := strings.TrimSpace(allowOrigin)
+	if origin == "" || strings.EqualFold(origin, "none") || strings.EqualFold(origin, "off") {
+		return func(c *gin.Context) {
+			c.Next()
+		}
+	}
+	return func(c *gin.Context) {
+		headers := c.Writer.Header()
+		headers.Set("Access-Control-Allow-Origin", origin)
+		headers.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		allowHeaders := c.GetHeader("Access-Control-Request-Headers")
+		if allowHeaders == "" {
+			allowHeaders = "Content-Type, Authorization, X-Requested-With"
+		}
+		headers.Set("Access-Control-Allow-Headers", allowHeaders)
+		if origin != "*" {
+			headers.Add("Vary", "Origin")
+		}
+		if c.Request.Method == http.MethodOptions {
+			headers.Set("Access-Control-Max-Age", "86400")
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+		c.Next()
+	}
 }

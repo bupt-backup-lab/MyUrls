@@ -128,6 +128,7 @@ MyUrls 支持通过命令行参数或环境变量进行配置。当两者同时�
 | `-cache-enabled` | `MYURLS_STORAGE_CACHE_ENABLED` | `false` | 是否启用解析缓存 |
 | `-cache-size` | `MYURLS_STORAGE_CACHE_SIZE` | `128` | 解析缓存最多保存的短链接数量 |
 | `-cache-ttl` | `MYURLS_STORAGE_CACHE_TTL` | `300` | 短链接在解析缓存中保存的最长秒数 |
+| `-cors-allow-origin` | `MYURLS_CORS_ALLOW_ORIGIN` | `*` | CORS 允许的源（设为 `none` 可关闭内置跨域） |
 | `-h` | 无 | 无 | 打印命令行参数帮助信息并退出 |
 
 存储类型或缓存配置无效时，服务拒绝启动。

@@ -1,24 +1,12 @@
-version: "3"
 services:
   myurls:
-    build: .
+    image: ghcr.io/bupt-backup-lab/myurls:latest
+    # build: .
     container_name: myurls
     restart: always
     env_file: .env
     ports:
-      - "${MYURLS_PORT}:${MYURLS_PORT}"
+      - "127.0.0.1:${MYURLS_PORT:-8080}:${MYURLS_PORT:-8080}"
     volumes:
       - ./data/myurls/logs:/app/logs
       - ./data/myurls/db:/app/data
-    depends_on:
-      - myurls-redis
-    entrypoint: ["/app/myurls", "-domain", "${MYURLS_DOMAIN}", "-conn", myurls-redis:6379]
-
-  myurls-redis:
-    image: "redis:7"
-    container_name: myurls-redis
-    restart: always
-    volumes:
-      - ./data/redis:/data
-    expose:
-      - "6379"
